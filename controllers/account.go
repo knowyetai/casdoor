@@ -23,6 +23,7 @@ import (
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/casdoor/casdoor/captcha"
+	"github.com/casdoor/casdoor/conf"
 	"github.com/casdoor/casdoor/form"
 	"github.com/casdoor/casdoor/object"
 	"github.com/casdoor/casdoor/util"
@@ -280,6 +281,17 @@ func (c *ApiController) Signup() {
 			user.DisplayName = fmt.Sprintf("%s %s", authForm.FirstName, authForm.LastName)
 			user.FirstName = authForm.FirstName
 			user.LastName = authForm.LastName
+		}
+	}
+
+	if user.DisplayName == "" {
+		user.DisplayName = username
+	}
+	if user.Language == "" {
+		if lang := conf.GetConfigString("forceLanguage"); lang != "" {
+			user.Language = lang
+		} else {
+			user.Language = conf.GetConfigString("defaultLanguage")
 		}
 	}
 

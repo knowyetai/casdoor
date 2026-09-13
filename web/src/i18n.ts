@@ -31,16 +31,12 @@ const bundledLanguages = ["de", "en", "es", "fr", "ja", "pl", "pt", "tr", "uk", 
 const localeLoaders = import.meta.glob("./locales/*/data.json");
 
 function initLanguage(): string {
-  let language = localStorage.getItem("language");
-  if (language === undefined || language === null || language === "") {
-    if (Conf.ForceLanguage !== "") {
-      language = Conf.ForceLanguage;
-    } else {
-      const baseLanguage = navigator.language.split("-")[0];
-      language = SupportedLanguages.includes(baseLanguage) ? baseLanguage : Conf.DefaultLanguage;
-    }
+  const language = Conf.ForceLanguage || localStorage.getItem("language") || "";
+  if (language) {
+    return language;
   }
-  return language;
+  const baseLanguage = navigator.language.split("-")[0];
+  return SupportedLanguages.includes(baseLanguage) ? baseLanguage : Conf.DefaultLanguage;
 }
 
 const resourcesToBackend = () => ({
@@ -65,7 +61,7 @@ i18n
   .init({
     lng: initLanguage(),
     ns: Object.keys(en),
-    fallbackLng: "en",
+    fallbackLng: Conf.ForceLanguage || "zh",
     keySeparator: false,
     // Must be set explicitly: with only `keySeparator: false`, i18next treats a key
     // containing spaces as natural language and stops splitting off the "general:"
@@ -78,5 +74,13 @@ i18n
       useSuspense: false,
     },
   });
+
+if (typeof document !== "undefined") {
+  const language = initLanguage();
+  document.documentElement.lang = language;
+  if (Conf.ForceLanguage) {
+    localStorage.setItem("language", Conf.ForceLanguage);
+  }
+}
 
 export default i18n;
