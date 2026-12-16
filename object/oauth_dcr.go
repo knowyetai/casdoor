@@ -130,6 +130,7 @@ func RegisterDynamicClient(req *DynamicClientRegistrationRequest, organization s
 	var inheritedTags []string
 	var inheritedCert string
 	var inheritedCustomScopes []*ScopeDescription
+	expireInHours, refreshExpireInHours := 168.0, 168.0
 	defaultApp, err := GetDefaultApplication(util.GetId("admin", organization))
 	if err == nil && defaultApp != nil {
 		inheritedProviders = defaultApp.Providers
@@ -145,6 +146,13 @@ func RegisterDynamicClient(req *DynamicClientRegistrationRequest, organization s
 		inheritedTags = defaultApp.Tags
 		inheritedCert = defaultApp.Cert
 		inheritedCustomScopes = defaultApp.CustomScopes
+		if defaultApp.ExpireInHours > 0 {
+			expireInHours = defaultApp.ExpireInHours
+		}
+		// A zero refresh lifetime follows the access token lifetime in generateJwtToken.
+		if defaultApp.RefreshExpireInHours >= 0 {
+			refreshExpireInHours = defaultApp.RefreshExpireInHours
+		}
 	}
 
 	var scopes []*ScopeItem
@@ -189,8 +197,8 @@ func RegisterDynamicClient(req *DynamicClientRegistrationRequest, organization s
 		EnableAutoSignin:        inheritedEnableAutoSignin,
 		EnableWebAuthn:          inheritedEnableWebAuthn,
 		TokenFormat:             org.DefaultTokenFormat,
-		ExpireInHours:           168,
-		RefreshExpireInHours:    168,
+		ExpireInHours:           expireInHours,
+		RefreshExpireInHours:    refreshExpireInHours,
 		CookieExpireInHours:     720,
 		FormOffset:              2,
 		Tags:                    inheritedTags,
