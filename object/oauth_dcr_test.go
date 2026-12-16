@@ -40,7 +40,8 @@ func TestDynamicMCPClientAdmission(t *testing.T) {
 	}
 }
 
-func TestDynamicClientConsent(t *testing.T) {
+func setupDynamicClientDB(t *testing.T) *xorm.Engine {
+	t.Helper()
 	db, err := xorm.NewEngine("sqlite", ":memory:")
 	require.NoError(t, err)
 	db.SetMaxOpenConns(1)
@@ -48,12 +49,61 @@ func TestDynamicClientConsent(t *testing.T) {
 	ormer = &Ormer{Engine: db}
 	t.Cleanup(func() { ormer = previous; _ = db.Close() })
 	require.NoError(t, db.Sync2(new(Application), new(Organization), new(Provider)))
+	return db
+}
+
+func TestDynamicClientTokenLifetimes(t *testing.T) {
+	db := setupDynamicClientDB(t)
+	org := &Organization{Owner: "admin", Name: "org", DcrPolicy: "open", DefaultApplication: "default"}
+	defaultApp := &Application{
+		Owner: "admin", Name: "default", Organization: org.Name, ClientId: "default",
+		ExpireInHours: 2, RefreshExpireInHours: 720, CookieExpireInHours: 24,
+	}
+	_, err := db.Insert(org, defaultApp)
+	require.NoError(t, err)
+
+	register := func() *Application {
+		t.Helper()
+		result, denial, err := RegisterDynamicClient(&DynamicClientRegistrationRequest{
+			ClientName: "MCP client", RedirectUris: []string{"https://client.test/callback"},
+			GrantTypes: []string{"authorization_code", "refresh_token"},
+		}, org.Name, "https://login.test/api/oauth/register")
+		require.NoError(t, err)
+		require.Nil(t, denial)
+		require.NotNil(t, result)
+		app, err := GetApplicationByClientId(result.ClientId)
+		require.NoError(t, err)
+		require.NotNil(t, app)
+		return app
+	}
+
+	first := register()
+	assert.Equal(t, 2.0, first.ExpireInHours)
+	assert.Equal(t, 720.0, first.RefreshExpireInHours)
+	assert.Equal(t, int64(720), first.CookieExpireInHours)
+
+	_, err = db.Where("client_id = ?", defaultApp.ClientId).Cols("expire_in_hours", "refresh_expire_in_hours").
+		Update(&Application{ExpireInHours: 0.5, RefreshExpireInHours: 0})
+	require.NoError(t, err)
+	second := register()
+	assert.Equal(t, 0.5, second.ExpireInHours)
+	assert.Zero(t, second.RefreshExpireInHours)
+
+	unchanged, err := GetApplicationByClientId(first.ClientId)
+	require.NoError(t, err)
+	require.NotNil(t, unchanged)
+	assert.Equal(t, 2.0, unchanged.ExpireInHours)
+	assert.Equal(t, 720.0, unchanged.RefreshExpireInHours)
+}
+
+func TestDynamicClientConsent(t *testing.T) {
+	db := setupDynamicClientDB(t)
 	organization := &Organization{Owner: "admin", Name: "knowyet", DcrPolicy: "open", DefaultApplication: "default", DefaultTokenFormat: "JWT"}
 	defaultApp := &Application{
 		Owner: "admin", Name: "default", Organization: "knowyet", ClientId: "default", EnableAutoSignin: true,
 		CustomScopes: []*ScopeDescription{{Scope: "system.login", DisplayName: "Knowledge consultation", Description: "Consult the selected knowledge base"}},
 	}
-	_, err = db.Insert(organization, defaultApp, &Organization{Owner: "admin", Name: "built-in", DcrPolicy: "open"}, &Organization{Owner: "admin", Name: "other", DcrPolicy: "open"})
+	_, err := db.Insert(organization, defaultApp, &Organization{Owner: "admin", Name: "built-in", DcrPolicy: "open"}, &Organization{Owner: "admin", Name: "other", DcrPolicy: "open"})
 	require.NoError(t, err)
 	registration, denial, err := RegisterDynamicClient(&DynamicClientRegistrationRequest{
 		ClientName: "MCP client", RedirectUris: []string{"https://client.test/callback"}, Scope: "system.login",
@@ -74,7 +124,10 @@ func TestDynamicClientConsent(t *testing.T) {
 			require.Nil(t, denial)
 			registered, err := GetApplicationByClientId(result.ClientId)
 			require.NoError(t, err)
+			require.NotNil(t, registered)
 			assert.Equal(t, organization, registered.Organization)
+			assert.Equal(t, 168.0, registered.ExpireInHours)
+			assert.Equal(t, 168.0, registered.RefreshExpireInHours)
 		})
 	}
 	_, err = db.Insert(&Organization{Owner: "admin", Name: "disabled", DcrPolicy: "disabled"})
