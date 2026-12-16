@@ -56,7 +56,7 @@ func TestGetConfInt(t *testing.T) {
 		expected    interface{}
 	}{
 		{"Should be return 8000", "httpport", 8001},
-		{"Should be return 8000", "verificationCodeTimeout", 10},
+		{"Should be return 8000", "verificationCodeTimeout", 5},
 	}
 
 	// do some set up job

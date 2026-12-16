@@ -1,10 +1,8 @@
 import * as React from "react";
 import i18next from "i18next";
 import {AlertCircle, ArrowLeft} from "lucide-react";
-import {PoweredBy} from "@/components/layout/PoweredBy";
 import {Button} from "@/components/ui/button";
 import {LanguageSelect} from "@/components/common/LanguageSelect";
-import {ThemeToggle} from "@/components/common/ThemeToggle";
 import {CustomHtml, CustomStyle} from "@/components/common/CustomHtml";
 import {
   getOrganizationCookieChrome,
@@ -13,7 +11,8 @@ import {
   useCustomHead,
 } from "@/hooks/use-application-chrome";
 import {useIsMobile} from "@/hooks/use-mobile";
-import {useIsDark} from "@/hooks/use-theme";
+import {useIsDark, useTheme} from "@/hooks/use-theme";
+import * as Conf from "@/Conf";
 import * as Setting from "@/lib/setting";
 import {cn} from "@/lib/utils";
 
@@ -25,6 +24,9 @@ interface AuthLayoutProps {
   className?: string;
   /** widen the card for the signup form */
   wide?: boolean;
+  /** password form + WeChat QR on one row */
+  split?: boolean;
+  title?: string;
   /** the sign-in page drives these two slots from its own signinItems */
   hideLogo?: boolean;
   hideLanguages?: boolean;
@@ -63,8 +65,8 @@ export function AuthDivider({label}: {label?: string}) {
   return (
     <div className="flex items-center gap-3">
       <span className="h-px flex-1 bg-border" />
-      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label || i18next.t("general:Or")}
+      <span className="text-xs text-muted-foreground">
+        {label || "或"}
       </span>
       <span className="h-px flex-1 bg-border" />
     </div>
@@ -165,6 +167,8 @@ export function AuthLayout({
   children,
   className,
   wide,
+  split,
+  title,
   hideLogo,
   hideLanguages,
   onLanguageChange,
@@ -173,64 +177,65 @@ export function AuthLayout({
   preview,
 }: AuthLayoutProps) {
   useApplicationTheme(application, !preview);
-  // an application can force the dark palette regardless of the visitor's own
-  // preference, and the logo has to follow the palette that is actually painted
   const isDark = useIsDark();
+  const {resolvedTheme} = useTheme();
   const isMobile = useIsMobile();
   const isPhone = useIsPhone();
   useApplicationHelmet(preview ? null : application);
-  // headerHtml is the organization/application chrome, pageHtml is the per-page one
   useCustomHead(preview ? undefined : application?.headerHtml, "header");
   useCustomHead(preview ? undefined : application?.pageHtml, "page");
 
-  // the backend hands us the organization's branding in cookies so the first
-  // paint is already branded, before /api/get-application has come back
-  const cookieChrome = React.useMemo(() => getOrganizationCookieChrome(), []);
+  React.useEffect(() => {
+    if (Conf.ForceLanguage) {
+      Setting.setLanguage(Conf.ForceLanguage);
+    }
+    const root = document.documentElement;
+    const applyLight = () => {
+      root.classList.remove("dark");
+      root.style.colorScheme = "light";
+    };
+    applyLight();
+    const observer = new MutationObserver(() => {
+      if (root.classList.contains("dark")) {
+        applyLight();
+      }
+    });
+    observer.observe(root, {attributes: true, attributeFilter: ["class"]});
+    return () => {
+      observer.disconnect();
+      root.classList.toggle("dark", resolvedTheme === "dark");
+      root.style.colorScheme = resolvedTheme;
+    };
+  }, [resolvedTheme]);
 
-  // an application whose own form CSS paints a light panel would otherwise show
-  // white text on white once the visitor is on the dark palette
+  const cookieChrome = React.useMemo(() => getOrganizationCookieChrome(), []);
   const formCss = isMobile ? application?.formCssMobile : application?.formCss;
   const panelBackground = React.useMemo(() => getPanelBackground(formCss), [formCss]);
-
-  // an IP restriction on either the application or its organization blocks the
-  // whole sign-in surface, the same way EntryPage does in the antd frontend
   const ipRestriction = application?.ipRestriction || application?.organizationObj?.ipRestriction;
   if (ipRestriction) {
     return <BlockedMessage message={ipRestriction} />;
   }
 
-  // the customized form styling is meant for the standalone page, an embedded
-  // one keeps the host page's own look, as the antd pages did
   const embedded = Setting.inIframe();
   const backgroundUrl = embedded
     ? undefined
     : (isMobile ? application?.formBackgroundUrlMobile : application?.formBackgroundUrl);
-  // formOffset: 1 left, 2 center, 3 right, 4 center with the side panel
   const offset = embedded || isMobile ? 2 : (application?.formOffset ?? 2);
   const sidePanel = offset === 4 && application?.formSideHtml;
-  // on a phone the panel *is* the page, so its border and shadow only add noise
-  // — unless it has to hold itself off a background image
   const bleed = isPhone && !backgroundUrl;
-  // a bled panel paints no background of its own — index.css drops the one the
-  // application's form CSS asked for along with the rest of its card
   const panelIsLight = isDark && !bleed && !!panelBackground && isLightColor(panelBackground);
-
   const logo = Setting.getThemedLogo(
     application?.logo || cookieChrome.logo,
     application?.logoDark || application?.organizationObj?.logoDark,
     [isDark && !panelIsLight ? "dark" : "light"],
   );
   const footerHtml = application?.footerHtml || cookieChrome.footerHtml;
+  const lockLanguage = hideLanguages || Conf.ForceLanguage !== "";
 
   return (
     <div
       className={cn(
-        "login-background relative flex min-h-screen flex-col",
-        // the tint is what lifts the card off the page; a panel that has
-        // dissolved into the page has nothing to be lifted off
-        bleed ? "bg-background" : "bg-muted/40 dark:bg-background",
-        // a phone browser sizes a fixed background against the whole document,
-        // not the viewport, so it only stays attached on the desktop
+        "login-background relative flex min-h-[100dvh] flex-col bg-white text-foreground",
         backgroundUrl && cn("bg-cover bg-center", isMobile ? "bg-scroll" : "bg-fixed"),
       )}
       style={backgroundUrl ? {backgroundImage: `url(${backgroundUrl})`} : undefined}
@@ -238,42 +243,34 @@ export function AuthLayout({
       {embedded ? null : <CustomStyle css={formCss} />}
 
       <div className="flex items-center justify-end gap-1 p-3 sm:p-4">
-        {hideLanguages ? null : (
+        {lockLanguage ? null : (
           <LanguageSelect
             className="rounded-full text-muted-foreground hover:text-foreground"
             languages={application?.organizationObj?.languages}
             onLanguageChange={onLanguageChange}
           />
         )}
-        <ThemeToggle className="rounded-full text-muted-foreground hover:text-foreground" />
       </div>
 
       <div
         className={cn(
-          "login-content flex flex-1 items-start pb-10 pt-2 sm:px-4 sm:pb-16",
-          // a full-bleed panel brings its own phone padding, see index.css
+          "login-content flex flex-1 items-start px-4 pb-10 pt-2 sm:pb-16",
           bleed ? "px-0" : "px-4",
           offset === 1 ? "justify-start sm:pl-[10%]" : offset === 3 ? "justify-end sm:pr-[10%]" : "justify-center",
         )}
       >
-        {/* my-auto centres the column rather than items-center, which would clip
-            the top of a panel taller than the viewport; on a phone the form
-            starts near the top instead, where a thumb can reach it */}
         <div
           className={cn(
-            "mb-auto w-full max-sm:mt-2 sm:mt-auto",
-            sidePanel ? "max-w-4xl" : wide ? "max-w-xl" : "max-w-md",
+            "mb-auto w-full max-sm:mt-2 sm:my-auto",
+            sidePanel ? "max-w-4xl" : split ? "max-w-3xl" : wide ? "max-w-xl" : "max-w-md",
           )}
         >
-          {/* one box: an application's own `.login-panel` styles the card itself */}
           <div
             className={cn(
-              "login-panel flex w-full items-center overflow-hidden text-card-foreground",
+              "login-panel flex w-full items-center overflow-hidden bg-white text-foreground",
               panelIsLight && "theme-scope-light",
-              bleed ? "login-panel-bleed bg-transparent" : "rounded-xl border bg-card shadow-sm",
-              // the padding sits on the element an application restyles, so its own
-              // `.login-panel { padding }` replaces this one instead of adding to it
-              sidePanel ? null : bleed ? "px-1 pt-4" : "px-6 pt-6 sm:px-8 sm:pt-8",
+              bleed ? "login-panel-bleed bg-transparent" : "rounded-2xl border border-neutral-200",
+              sidePanel ? null : bleed ? "px-1 pt-4" : "px-6 pt-6 sm:px-10 sm:pt-10",
             )}
           >
             {sidePanel ? (
@@ -282,21 +279,23 @@ export function AuthLayout({
             <div
               className={cn(
                 "login-form w-full min-w-0",
-                sidePanel ? (bleed ? "px-1 py-4" : "p-6 sm:p-8") : bleed ? "pb-4" : "pb-6 sm:pb-8",
+                sidePanel ? (bleed ? "px-1 py-4" : "p-6 sm:p-8") : bleed ? "pb-4" : "pb-6 sm:pb-10",
                 className,
               )}
             >
               {hideLogo ? null : (
-                <div className="login-logo-box mb-6 flex justify-center">
+                <div className="login-logo-box mb-8 flex justify-center">
                   {application?.homepageUrl ? (
                     <a href={application.homepageUrl} target="_blank" rel="noreferrer">
-                      <img src={logo} alt={application?.displayName ?? "Casdoor"} className="h-10 max-w-full object-contain" />
+                      <img src={logo} alt="" className="h-16 max-w-[280px] object-contain sm:h-20" />
                     </a>
                   ) : (
-                    <img src={logo} alt={application?.displayName ?? "Casdoor"} className="h-10 max-w-full object-contain" />
+                    <img src={logo} alt="" className="h-16 max-w-[280px] object-contain sm:h-20" />
                   )}
                 </div>
               )}
+
+              {title ? <h1 className="mb-6 text-center text-xl font-medium tracking-wide">{title}</h1> : null}
 
               {onBack ? (
                 <Button
@@ -304,7 +303,7 @@ export function AuthLayout({
                   variant="ghost"
                   size="iconSm"
                   className="-ml-2 mb-2 text-muted-foreground hover:text-foreground"
-                  aria-label={i18next.t("general:Back")}
+                  aria-label="返回"
                   onClick={onBack}
                 >
                   <ArrowLeft />
@@ -319,19 +318,14 @@ export function AuthLayout({
         </div>
       </div>
 
-      {/* below the centred card and at the bottom of the viewport, as antd's
-          Layout.Footer is a sibling of the Content it follows */}
       {footerHtml ? (
         <footer
           id="footer"
           className="shrink-0 py-6 text-center text-xs text-muted-foreground"
           dangerouslySetInnerHTML={{__html: footerHtml}}
         />
-      ) : (
-        <footer id="footer" className="shrink-0 py-6 text-center text-xs text-muted-foreground">
-          <PoweredBy />
-        </footer>
-      )}
+      ) : null}
     </div>
   );
 }
+

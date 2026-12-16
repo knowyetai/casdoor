@@ -2,7 +2,7 @@ import * as React from "react";
 import i18next from "i18next";
 import {ShieldCheck} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {Dialog, DialogContent, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
 import {CaptchaWidget} from "@/components/common/CaptchaWidget";
 import * as UserBackend from "@/backend/UserBackend";
@@ -153,19 +153,23 @@ export function CaptchaModal({
       </div>
     ) : (
       <div className="flex flex-col items-center gap-3">
-        <img
-          src={`data:image/png;base64,${captchaImg}`}
-          onClick={() => loadCaptcha(true)}
-          className="h-20 w-[200px] cursor-pointer rounded-md border object-cover"
-          alt="captcha"
-        />
+        <button type="button" onClick={() => loadCaptcha(true)} className="block">
+          <img
+            src={`data:image/png;base64,${captchaImg}`}
+            className="h-20 w-[200px] cursor-pointer rounded-md border object-cover"
+            alt={i18next.t("general:Captcha")}
+          />
+        </button>
+        <p className="text-xs text-muted-foreground">{i18next.t("general:Click the image to refresh")}</p>
         <div className="relative w-[200px]">
           <ShieldCheck className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             ref={defaultInputRef}
             className="pl-8"
             value={captchaToken}
-            placeholder={i18next.t("general:Captcha")}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={i18next.t("general:Please enter the numbers in the picture")}
             onChange={(e) => setCaptchaToken(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -213,11 +217,14 @@ export function CaptchaModal({
       <DialogContent className="sm:max-w-[350px]">
         <DialogHeader>
           <DialogTitle>{i18next.t("general:Captcha")}</DialogTitle>
+          <DialogDescription>
+            {i18next.t("general:Complete the captcha to send the code")}
+          </DialogDescription>
         </DialogHeader>
         <div className="py-2">{renderCaptcha()}</div>
         {captchaType === "Default" ? (
           <Button disabled={okDisabled} onClick={() => handleOk()}>
-            {i18next.t("general:OK")}
+            {i18next.t("general:Confirm")}
           </Button>
         ) : null}
       </DialogContent>

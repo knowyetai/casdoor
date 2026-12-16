@@ -28,6 +28,7 @@ import {CaptchaModal, type CaptchaHandle} from "@/components/common/CaptchaModal
 import {getCaptchaProvider} from "@/lib/captcha";
 import {useAccount} from "@/hooks/use-account";
 import {authConfig} from "@/auth/Auth";
+import * as Conf from "@/Conf";
 import * as Util from "@/auth/Util";
 import * as Provider from "@/auth/Provider";
 import {signInWithWebAuthn} from "@/auth/webauthn";
@@ -36,6 +37,7 @@ import * as ApplicationBackend from "@/backend/ApplicationBackend";
 import * as AuthBackend from "@/backend/AuthBackend";
 import * as OrganizationBackend from "@/backend/OrganizationBackend";
 import * as Setting from "@/lib/setting";
+import {cn} from "@/lib/utils";
 
 type LoginType = "login" | "code" | "cas" | "saml" | "device";
 type LoginMethod = "password" | "verificationCode" | "verificationCodeEmail" | "verificationCodePhone" | "ldap" | "webAuthn" | "wechat" | "faceId" | "device";
@@ -143,7 +145,7 @@ function getUsernameRequiredMessage(method: LoginMethod | undefined) {
   case "ldap":
     return i18next.t("login:Please input your LDAP username!");
   default:
-    return i18next.t("login:Please input your Email or Phone!");
+    return i18next.t("login:Please input your username or phone!");
   }
 }
 
@@ -158,7 +160,7 @@ function getUsernameLabel(method: LoginMethod | undefined) {
   case "ldap":
     return i18next.t("login:LDAP username, Email or phone");
   default:
-    return i18next.t("login:username, Email or phone");
+    return i18next.t("login:username or phone");
   }
 }
 
@@ -1142,7 +1144,7 @@ export default function LoginPage({type = "login", application: applicationProp,
       return (
         <div key={key} className="login-username space-y-2">
           <Label htmlFor="username">
-            {item.label || (isCodeMethod ? getUsernameLabel(loginMethod) : i18next.t("signup:Username"))}
+            {item.label || getUsernameLabel(loginMethod)}
           </Label>
           <Input
             id="username"
@@ -1191,7 +1193,7 @@ export default function LoginPage({type = "login", application: applicationProp,
     case "Forgot password?":
       // the item's default CSS pins this row at 320px, wider than some panels
       return (
-        <div key={key} className="login-forget-password flex max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div key={key} className="login-forget-password flex w-full max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2">
             <Checkbox id="autoSignin" checked={autoSignin} onCheckedChange={(v) => setAutoSignin(v === true)} />
             <Label htmlFor="autoSignin" className="login-auto-signin cursor-pointer text-sm font-normal text-muted-foreground">
@@ -1283,141 +1285,140 @@ export default function LoginPage({type = "login", application: applicationProp,
 
   return (
     <AuthLayout
-      preview={!!preview}
-      application={application}
-      hideLogo={!isVisible("Logo")}
-      hideLanguages={!isVisible("Languages")}
-    >
-      <div className="space-y-6">
-        {/* each item styles itself; a "Text N" item holds HTML, not CSS */}
-        {signinItems.map((item: any) =>
-          Setting.isCustomFormItem(item) ? null : <CustomStyle key={`css-${item.name}`} css={item.customCss} />,
-        )}
+        preview={!!preview}
+        application={application}
+        split={wechatOnLoginPage}
+        title="登录"
+        hideLogo={!isVisible("Logo")}
+        hideLanguages={!isVisible("Languages") || Conf.ForceLanguage !== ""}
+      >
+        <div className={cn(wechatOnLoginPage ? "grid gap-8 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start" : "space-y-6")}>
+          <div className="space-y-6">
+            {signinItems.map((item: any) =>
+              Setting.isCustomFormItem(item) ? null : <CustomStyle key={`css-${item.name}`} css={item.customCss} />,
+            )}
 
-        {type === "device" && params.userCode ? (
-          <div className="space-y-1 rounded-lg border bg-muted/50 p-4 text-center">
-            <div className="text-sm text-muted-foreground">{i18next.t("login:Confirmation code")}</div>
-            <div className="font-mono text-2xl font-semibold tracking-[0.2em]">{params.userCode}</div>
+            {type === "device" && params.userCode ? (
+              <div className="space-y-1 rounded-lg border bg-muted/50 p-4 text-center">
+                <div className="text-sm text-muted-foreground">{i18next.t("login:Confirmation code")}</div>
+                <div className="font-mono text-2xl font-semibold tracking-[0.2em]">{params.userCode}</div>
+              </div>
+            ) : null}
+
+            {showSignedInBox ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {type === "device"
+                    ? i18next.t("login:Continue with your current account to approve this sign-in")
+                    : i18next.t("login:Continue with")}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-14 w-full justify-start gap-3 px-3 text-left"
+                  onClick={loginAsCurrentAccount}
+                >
+                  <Avatar className="h-8 w-8">
+                    {Setting.getEffectiveAvatarUrl(account) ? (
+                      <AvatarImage src={Setting.getEffectiveAvatarUrl(account)} alt={account.name} />
+                    ) : null}
+                    <AvatarFallback style={{backgroundColor: Setting.getAvatarColor(account.name), color: "#fff"}}>
+                      {(account.name || "?").charAt(0).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="min-w-0 flex-1 truncate">
+                    {account.displayName ? `${account.name} (${account.displayName})` : account.name}
+                  </span>
+                </Button>
+                <AuthDivider label={i18next.t("login:Or sign in with another account")} />
+              </div>
+            ) : null}
+
+            {showForm ? (
+              <form className="space-y-4" onSubmit={submit}>
+                {signinItems.map(renderSigninItem)}
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  {i18next.t("login:To access")}&nbsp;
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    href={application.homepageUrl}
+                    className="font-medium text-foreground underline-offset-4 hover:underline"
+                  >
+                    {application.displayName}
+                  </a>
+                </p>
+                {signinItems
+                  .filter((item: any) => item.name === "Providers" || item.name === "Signup link")
+                  .map(renderSigninItem)}
+              </div>
+            )}
+
+            {deviceLoginOnLoginPage ? (
+              <div className="space-y-4">
+                <AuthDivider />
+                <DeviceLoginPanel application={application} onSuccess={completeDeviceLogin} />
+              </div>
+            ) : null}
+
+            {preview === "auto" ? null : <GoogleOneTap application={application} />}
+
+            {faceValues !== null ? (
+              hasFaceIdProvider ? (
+                <FaceRecognitionCommonModal
+                  visible={true}
+                  onOk={(faceIdImage) => {
+                    doLogin({...faceValues, faceIdImage});
+                    setFaceValues(null);
+                  }}
+                  onCancel={() => {
+                    setFaceValues(null);
+                    setLoading(false);
+                  }}
+                />
+              ) : (
+                <FaceRecognitionModal
+                  visible={true}
+                  onOk={(faceId) => {
+                    doLogin({...faceValues, faceId});
+                    setFaceValues(null);
+                  }}
+                  onCancel={() => {
+                    setFaceValues(null);
+                    setLoading(false);
+                  }}
+                />
+              )
+            ) : null}
+
+            {captchaProvider && !Setting.isInlineCaptchaEnabled(application) ? (
+              <CaptchaModal
+                owner={captchaProvider.owner}
+                name={captchaProvider.name}
+                visible={captchaVisible}
+                isCurrentProvider
+                innerRef={captchaRef}
+                onOk={(captchaType, captchaToken, clientSecret) => {
+                  setCaptchaVisible(false);
+                  doLogin({...pendingValues, captchaType, captchaToken, clientSecret});
+                }}
+                onCancel={() => {
+                  setCaptchaVisible(false);
+                  setLoading(false);
+                }}
+              />
+            ) : null}
           </div>
-        ) : null}
 
-        {showSignedInBox ? (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {type === "device"
-                ? i18next.t("login:Continue with your current account to approve this sign-in")
-                : i18next.t("login:Continue with")}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-14 w-full justify-start gap-3 px-3 text-left"
-              onClick={loginAsCurrentAccount}
-            >
-              <Avatar className="h-8 w-8">
-                {Setting.getEffectiveAvatarUrl(account) ? (
-                  <AvatarImage src={Setting.getEffectiveAvatarUrl(account)} alt={account.name} />
-                ) : null}
-                <AvatarFallback style={{backgroundColor: Setting.getAvatarColor(account.name), color: "#fff"}}>
-                  {(account.name || "?").charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <span className="min-w-0 flex-1 truncate">
-                {account.displayName ? `${account.name} (${account.displayName})` : account.name}
-              </span>
-            </Button>
-            <AuthDivider label={i18next.t("login:Or sign in with another account")} />
-          </div>
-        ) : null}
-
-        {showForm ? (
-          <form className="space-y-4" onSubmit={submit}>
-            {signinItems.map(renderSigninItem)}
-          </form>
-        ) : (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {i18next.t("login:To access")}&nbsp;
-              <a
-                target="_blank"
-                rel="noreferrer"
-                href={application.homepageUrl}
-                className="font-medium text-foreground underline-offset-4 hover:underline"
-              >
-                {application.displayName}
-              </a>
-            </p>
-            {signinItems
-              .filter((item: any) => item.name === "Providers" || item.name === "Signup link")
-              .map(renderSigninItem)}
-          </div>
-        )}
-
-        {wechatOnLoginPage ? (
-          <div className="space-y-4">
-            <AuthDivider />
-            <p className="text-center text-sm text-muted-foreground">
-              {i18next.t("provider:Please use WeChat to scan the QR code and follow the official account for sign in")}
-            </p>
-            <WeChatLoginPanel application={application} />
-          </div>
-        ) : null}
-
-        {deviceLoginOnLoginPage ? (
-          <div className="space-y-4">
-            <AuthDivider />
-            <DeviceLoginPanel application={application} onSuccess={completeDeviceLogin} />
-          </div>
-        ) : null}
-
-        {preview === "auto" ? null : <GoogleOneTap application={application} />}
-
-        {faceValues !== null ? (
-          hasFaceIdProvider ? (
-            <FaceRecognitionCommonModal
-              visible={true}
-              onOk={(faceIdImage) => {
-                doLogin({...faceValues, faceIdImage});
-                setFaceValues(null);
-              }}
-              onCancel={() => {
-                setFaceValues(null);
-                setLoading(false);
-              }}
-            />
-          ) : (
-            <FaceRecognitionModal
-              visible={true}
-              onOk={(faceId) => {
-                doLogin({...faceValues, faceId});
-                setFaceValues(null);
-              }}
-              onCancel={() => {
-                setFaceValues(null);
-                setLoading(false);
-              }}
-            />
-          )
-        ) : null}
-
-        {captchaProvider && !Setting.isInlineCaptchaEnabled(application) ? (
-          <CaptchaModal
-            owner={captchaProvider.owner}
-            name={captchaProvider.name}
-            visible={captchaVisible}
-            isCurrentProvider
-            innerRef={captchaRef}
-            onOk={(captchaType, captchaToken, clientSecret) => {
-              setCaptchaVisible(false);
-              doLogin({...pendingValues, captchaType, captchaToken, clientSecret});
-            }}
-            onCancel={() => {
-              setCaptchaVisible(false);
-              setLoading(false);
-            }}
-          />
-        ) : null}
-      </div>
-    </AuthLayout>
+          {wechatOnLoginPage ? (
+            <aside className="flex flex-col items-center border-t border-neutral-200 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-2">
+              <WeChatLoginPanel application={application} compact />
+            </aside>
+          ) : null}
+        </div>
+      </AuthLayout>
   );
 }

@@ -665,6 +665,7 @@ export default function SignupPage({application: applicationProp}: {application?
       preview={!!applicationProp}
       application={application}
       wide
+      title="注册"
       hideLanguages={(languagesItem && !languagesItem.visible) || forcedLanguage !== ""}
       onLanguageChange={(key) => {
         setUserLang(key);

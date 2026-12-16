@@ -35,6 +35,8 @@ func InitDb() {
 		initBuiltInLdap()
 	}
 
+	ensureBuiltInAuthUx()
+
 	existed = initBuiltInApiModel()
 	if !existed {
 		initBuiltInApiAdapter()
@@ -130,14 +132,15 @@ func initBuiltInOrganization() bool {
 		DisplayName:        "Built-in Organization",
 		WebsiteUrl:         "https://example.com",
 		Favicon:            fmt.Sprintf("%s/img/casbin/favicon.ico", conf.GetConfigString("staticBaseUrl")),
+		Logo:               builtInBrandImage,
 		PasswordType:       "bcrypt",
 		PasswordOptions:    []string{"AtLeast6"},
-		CountryCodes:       []string{"US", "ES", "FR", "DE", "GB", "CN", "JP", "KR", "VN", "ID", "SG", "IN"},
+		CountryCodes:       []string{"CN"},
 		DefaultAvatar:      fmt.Sprintf("%s/img/casbin.svg", conf.GetConfigString("staticBaseUrl")),
 		DefaultTokenFormat: "JWT",
 		UserTypes:          []string{},
 		Tags:               []string{},
-		Languages:          []string{"en", "es", "fr", "de", "ja", "zh", "vi", "pt", "tr", "pl", "uk"},
+		Languages:          []string{"zh"},
 		InitScore:          2000,
 		AccountItems:       GetDefaultAccountItems(),
 		EnableSoftDeletion: false,
@@ -213,38 +216,32 @@ func initBuiltInApplication() {
 		Category:       "Default",
 		Type:           "All",
 		Scopes:         []*ScopeItem{},
-		Logo:           fmt.Sprintf("%s/img/casdoor-logo_1185x256.png", conf.GetConfigString("staticBaseUrl")),
-		HomepageUrl:    "https://casdoor.org",
+		Logo:           builtInBrandImage,
+		HomepageUrl:    "",
 		Organization:   "built-in",
 		Cert:           "cert-built-in",
 		EnablePassword: true,
 		EnableSignUp:   true,
 		Providers: []*ProviderItem{
-			{Name: "provider_captcha_default", CanSignUp: false, CanSignIn: false, CanUnlink: false, Prompted: false, SignupGroup: "", Rule: "None", Provider: nil},
+			{Name: "provider_captcha_default", CanSignUp: false, CanSignIn: false, CanUnlink: false, Prompted: false, SignupGroup: "", Rule: "Always", Provider: nil},
+			{Name: builtInAliyunSmsName, CanSignUp: true, CanSignIn: true, CanUnlink: false, Prompted: false, SignupGroup: "", Rule: "All", Provider: nil},
 		},
-		SigninMethods: []*SigninMethod{
-			{Name: "Password", DisplayName: "Password", Rule: "All"},
-			{Name: "Verification code", DisplayName: "Verification code", Rule: "All"},
-			{Name: "WebAuthn", DisplayName: "WebAuthn", Rule: "None"},
-			{Name: "Face ID", DisplayName: "Face ID", Rule: "None"},
-		},
-		SignupItems: []*SignupItem{
-			{Name: "ID", Visible: false, Required: true, Prompted: false, Rule: "Random"},
-			{Name: "Username", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Display name", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Password", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Confirm password", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Email", Visible: true, Required: true, Prompted: false, Rule: "Normal"},
-			{Name: "Phone", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Agreement", Visible: true, Required: true, Prompted: false, Rule: "None"},
-			{Name: "Languages", Visible: true, Required: false, Prompted: false, Rule: "None"},
-		},
+		SigninMethods: builtInSigninMethods(),
+		SignupItems:   builtInSignupItems(),
 		Tags:          []string{},
 		RedirectUris:  []string{},
 		TokenFormat:   "JWT",
 		TokenFields:   []string{},
 		ExpireInHours: 168,
 		FormOffset:    2,
+		FormSideHtml:  "",
+		FooterHtml:    builtInEmptyFooterHtml,
+		ThemeData: &ThemeData{
+			ThemeType:    "default",
+			ColorPrimary: "#4E9CFF",
+			BorderRadius: 10,
+			IsEnabled:    true,
+		},
 
 		CookieExpireInHours: 720,
 	}

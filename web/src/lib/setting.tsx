@@ -1341,8 +1341,12 @@ export function getLanguage() {
 }
 
 export function setLanguage(language) {
-  localStorage.setItem("language", language);
-  i18next.changeLanguage(language);
+  const next = Conf.ForceLanguage || language;
+  localStorage.setItem("language", next);
+  i18next.changeLanguage(next);
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next;
+  }
 }
 
 // The language chosen on the signin/signup page, remembered so it survives the

@@ -1,6 +1,7 @@
 import * as React from "react";
 import i18next from "i18next";
 import * as AuthBackend from "@/backend/AuthBackend";
+import * as Conf from "@/Conf";
 import * as Setting from "@/lib/setting";
 import * as TourConfig from "@/lib/tour-config";
 
@@ -87,7 +88,7 @@ export function AccountProvider({children}: {children: React.ReactNode}) {
         next.organization = res.data2;
         setAccountState(next);
         setAccessToken(res.data.accessToken ?? null);
-        if (!localStorage.getItem("language") && next.language) {
+        if (!Conf.ForceLanguage && !localStorage.getItem("language") && next.language) {
           Setting.setLanguage(next.language);
         }
         // the organization decides whether the product tour runs at all
